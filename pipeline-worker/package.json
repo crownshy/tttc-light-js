@@ -2,7 +2,15 @@
   "name": "pipeline-worker",
   "version": "1.0.0",
   "type": "module",
-  "main": "index.js",
+  "main": "src/index.ts",
+  "exports": {
+    ".": "./src/exports.ts",
+    "./cache/services": "./src/cache/services.ts",
+    "./pipeline-runner": "./src/pipeline-runner/index.ts",
+    "./pipeline-runner/state-store": "./src/pipeline-runner/state-store.ts",
+    "./pipeline-runner/types": "./src/pipeline-runner/types.ts",
+    "./pipeline-runner/format-output": "./src/pipeline-runner/format-output.ts"
+  },
   "engines": {
     "node": ">=24"
   },
