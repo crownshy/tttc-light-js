@@ -4,10 +4,20 @@ import type { Logger } from "pino";
 const QUEUE_KEY = "standalone:job:queue";
 
 export class JobQueue {
+  private blockingClient?: Redis; // Optional blocking client for dequeue operations
+
   constructor(
     private redis: Redis,
     private logger: Logger,
   ) {}
+
+  /**
+   * Set a dedicated blocking client for dequeue operations.
+   * This prevents BLPOP from blocking other Redis operations.
+   */
+  setBlockingClient(client: Redis): void {
+    this.blockingClient = client;
+  }
 
   async enqueue(jobId: string): Promise<void> {
     await this.redis.rpush(QUEUE_KEY, jobId);
@@ -15,7 +25,9 @@ export class JobQueue {
   }
 
   async dequeue(timeoutSeconds = 5): Promise<string | null> {
-    const result = await this.redis.blpop(QUEUE_KEY, timeoutSeconds);
+    // Use blocking client if available, otherwise fall back to main client
+    const client = this.blockingClient || this.redis;
+    const result = await client.blpop(QUEUE_KEY, timeoutSeconds);
 
     if (!result) {
       return null;

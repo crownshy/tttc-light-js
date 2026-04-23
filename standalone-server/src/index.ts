@@ -23,7 +23,8 @@ async function main() {
       "Configuration loaded",
     );
 
-    const services = await initializeServices(config, logger);
+    // biome-ignore lint/suspicious/noExplicitAny: Pino version mismatch between packages
+    const services = await initializeServices(config, logger as any);
     mainLogger.info("Services initialized");
 
     // CRITICAL: Create a separate Redis client for the queue
@@ -37,20 +38,23 @@ async function main() {
     });
     queueRedis.on('error', (err) => logger.error({ err }, 'Queue Redis: error event'));
 
-    const queue = new JobQueue(queueRedis, logger.child({ module: "queue" }));
+    // biome-ignore lint/suspicious/noExplicitAny: Pino version mismatch between packages
+    const queue = new JobQueue(queueRedis, logger.child({ module: "queue" }) as any);
 
     const app = express();
     app.use(express.json({ limit: "50mb" }));
 
     const startTime = Date.now();
-    const router = createRoutes(services, queue, logger, startTime);
+    // biome-ignore lint/suspicious/noExplicitAny: Pino version mismatch between packages
+    const router = createRoutes(services, queue, logger as any, startTime);
     app.use(router);
 
     const server = app.listen(config.port, () => {
       mainLogger.info({ port: config.port }, "HTTP server listening");
     });
 
-    const worker = new Worker(queue, services, config, logger);
+    // biome-ignore lint/suspicious/noExplicitAny: Pino version mismatch between packages
+    const worker = new Worker(queue, services, config, logger as any);
 
     worker.start().catch((error) => {
       mainLogger.error({ error }, "Worker error");

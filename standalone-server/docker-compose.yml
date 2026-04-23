@@ -1,0 +1,68 @@
+version: '3.8'
+
+services:
+  redis:
+    image: redis:7-alpine
+    container_name: tttc-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis-data:/data
+    command: redis-server --appendonly yes
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  standalone-server:
+    build:
+      context: ..
+      dockerfile: standalone-server/Dockerfile
+    container_name: tttc-standalone-server
+    ports:
+      - "8082:8082"
+    environment:
+      # Server
+      PORT: 8082
+      NODE_ENV: production
+
+      # Redis (use service name as host)
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      REDIS_DB: 0
+
+      # LLM API Keys (set these via .env file or override in docker-compose.override.yml)
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+
+      # Authentication (comma-separated API keys)
+      API_KEYS: ${API_KEYS:-test-key}
+
+      # Job Processing
+      JOB_CONCURRENCY: ${JOB_CONCURRENCY:-2}
+      JOB_TIMEOUT_MS: ${JOB_TIMEOUT_MS:-1800000}
+      JOB_RESULT_TTL: ${JOB_RESULT_TTL:-86400}
+
+      # Webhook
+      WEBHOOK_RETRY_ATTEMPTS: ${WEBHOOK_RETRY_ATTEMPTS:-3}
+      WEBHOOK_RETRY_DELAY_MS: ${WEBHOOK_RETRY_DELAY_MS:-5000}
+      WEBHOOK_TIMEOUT_MS: ${WEBHOOK_TIMEOUT_MS:-30000}
+
+      # Logging
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+
+    depends_on:
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "node", "-e", "require('http').get('http://localhost:8082/api/v1/health', (r) => {process.exit(r.statusCode === 200 ? 0 : 1)})"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+
+volumes:
+  redis-data:
+    driver: local

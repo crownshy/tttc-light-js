@@ -13,11 +13,19 @@ A standalone API server for TTTC (Together Through Conversations) analysis witho
 
 ## Prerequisites
 
+### Option 1: Local Development
 - Node.js >= 20
 - Redis server
 - OpenAI API key and/or Anthropic API key
 
+### Option 2: Docker (Recommended)
+- Docker
+- Docker Compose
+- OpenAI API key and/or Anthropic API key
+
 ## Installation
+
+### Local Development
 
 ```bash
 # Install dependencies from repository root
@@ -27,6 +35,26 @@ pnpm install
 cp standalone-server/.env.example standalone-server/.env
 
 # Edit .env with your configuration
+```
+
+### Docker Deployment
+
+```bash
+# Copy docker-compose override template
+cp standalone-server/docker-compose.override.yml.example standalone-server/docker-compose.override.yml
+
+# Edit docker-compose.override.yml with your API keys
+nano standalone-server/docker-compose.override.yml
+
+# Build and start services
+cd standalone-server
+docker-compose up -d
+
+# View logs
+docker-compose logs -f standalone-server
+
+# Stop services
+docker-compose down
 ```
 
 ## Configuration
@@ -374,6 +402,67 @@ pnpm --filter=standalone-server run build
 
 # Lint
 pnpm --filter=standalone-server run lint
+```
+
+## Docker Quick Start
+
+The fastest way to run the standalone server is with Docker Compose:
+
+```bash
+# 1. Set your API keys
+cp standalone-server/docker-compose.override.yml.example standalone-server/docker-compose.override.yml
+nano standalone-server/docker-compose.override.yml
+
+# 2. Start services (Redis + API server)
+cd standalone-server
+docker-compose up -d
+
+# 3. Check health
+curl http://localhost:8082/api/v1/health
+
+# 4. Submit a test job (replace API_KEY with your key from docker-compose.override.yml)
+curl -X POST http://localhost:8082/api/v1/jobs \
+  -H "Content-Type: application/json" \
+  -H "X-API-Key: your-api-key" \
+  -d '{
+    "data": [
+      {"id": "1", "comment": "Great product!", "interview": "user1"}
+    ],
+    "config": {
+      "title": "Test Analysis",
+      "description": "Test",
+      "question": "What are themes?",
+      "model": "gpt-4o",
+      "instructions": {},
+      "options": {"cruxes": false}
+    },
+    "webhookUrl": "https://webhook.site/your-unique-url"
+  }'
+
+# 5. View logs
+docker-compose logs -f standalone-server
+
+# 6. Stop services
+docker-compose down
+```
+
+### Docker Commands
+
+```bash
+# Build from scratch
+docker-compose build --no-cache
+
+# View all logs
+docker-compose logs -f
+
+# View Redis logs
+docker-compose logs -f redis
+
+# Restart server
+docker-compose restart standalone-server
+
+# Stop and remove everything (including Redis data)
+docker-compose down -v
 ```
 
 ## Troubleshooting

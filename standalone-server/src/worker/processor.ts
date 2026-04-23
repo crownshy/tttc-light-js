@@ -10,6 +10,7 @@ import type {
   PipelineStepName,
 } from "pipeline-worker";
 import type { PipelineOutput } from "tttc-common/schema";
+import { llmPipelineToSchema } from "tttc-common/transforms";
 import type { JobStore } from "../services/job-store.js";
 import type { ReportStore } from "../services/report-store.js";
 import type { WebhookService } from "../services/webhook.js";
@@ -73,7 +74,7 @@ export class JobProcessor {
       anthropicApiKey: process.env.ANTHROPIC_API_KEY,
       enableCruxes: options.cruxes,
       enableWeave: false,
-      sortStrategy: options.sortStrategy,
+      sortStrategy: (options.sortStrategy || "numPeople") as "numPeople" | "numClaims",
     };
   }
 
@@ -140,7 +141,11 @@ export class JobProcessor {
         if (result.success) {
           await this.handleSuccess(jobId, metadata, result);
         } else {
-          await this.handleFailure(jobId, metadata, result.error);
+          await this.handleFailure(
+            jobId,
+            metadata,
+            result.error || new Error("Pipeline failed without error details")
+          );
         }
       } finally {
         // Always release the lock when done
@@ -163,9 +168,7 @@ export class JobProcessor {
     const jobLogger = this.logger.child({ jobId });
 
     try {
-      const pipelineOutput = formatPipelineOutput(result, {
-        reportId: jobId,
-        userId: "standalone-user",
+      const llmOutput = formatPipelineOutput(result, {
         config: {
           firebaseDetails: {
             reportId: jobId,
@@ -175,15 +178,23 @@ export class JobProcessor {
             model: metadata.config.model,
           },
           instructions: metadata.config.instructions,
-          options: metadata.config.options,
+          options: {
+            cruxes: metadata.config.options.cruxes,
+            evaluations: false,
+            sortStrategy: (metadata.config.options.sortStrategy || "numPeople") as "numPeople" | "numClaims",
+          },
         },
         reportDetails: {
           title: metadata.config.title,
           description: metadata.config.description,
           question: metadata.config.question,
+          filename: `${jobId}.json`,
         },
         data: metadata.data,
       });
+
+      // Transform LLMPipelineOutput to PipelineOutput schema
+      const pipelineOutput = llmPipelineToSchema(llmOutput);
 
       await this.reportStore.storeResult(jobId, pipelineOutput);
 
@@ -198,7 +209,7 @@ export class JobProcessor {
         clientJobId: metadata.clientJobId,
         timestamp: new Date().toISOString(),
         status: "completed",
-        result: pipelineOutput,
+        result: llmOutput,
         analytics: {
           totalDurationMs: result.state.totalDurationMs || 0,
           totalTokens: result.state.totalTokens || 0,

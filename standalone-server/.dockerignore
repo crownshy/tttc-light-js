@@ -1,0 +1,60 @@
+# Dependencies
+node_modules
+**/node_modules
+
+# Build outputs (will be built in Docker)
+dist
+**/dist
+
+# Development files
+*.log
+*.pid
+*.seed
+*.pid.lock
+
+# Testing
+coverage
+.nyc_output
+**/__tests__
+**/*.test.ts
+**/*.spec.ts
+
+# Development tools
+.vscode
+.idea
+*.swp
+*.swo
+*~
+
+# Git
+.git
+.gitignore
+.gitattributes
+
+# Environment files (use docker-compose or -e flags instead)
+.env
+.env.*
+!.env.example
+
+# Documentation
+*.md
+!README.md
+
+# Temporary files
+tmp
+temp
+*.tmp
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# PM2
+.pm2
+
+# Redis dump
+dump.rdb
+
+# Test files
+test-redis-performance.js
+test-redis.js

@@ -12,6 +12,15 @@ import {
 export const jobStatusSchema = z.enum(["queued", "processing", "completed", "failed"]);
 export type JobStatus = z.infer<typeof jobStatusSchema>;
 
+// Schema for source data rows
+const sourceRowSchema = z.object({
+  id: z.string(),
+  comment: z.string(),
+  interview: z.string().optional(),
+  video: z.string().optional(),
+  timestamp: z.string().optional(),
+});
+
 export const jobConfigSchema = z.object({
   title: z.string(),
   description: z.string(),
@@ -35,7 +44,7 @@ export const jobConfigSchema = z.object({
 export type JobConfig = z.infer<typeof jobConfigSchema>;
 
 export const createJobRequestSchema = z.object({
-  data: z.array(z.record(z.string(), z.unknown())),
+  data: z.array(sourceRowSchema),
   config: jobConfigSchema,
   webhookUrl: z.string().url(),
   webhookSecret: z.string().optional(),

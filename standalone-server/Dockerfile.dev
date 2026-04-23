@@ -1,0 +1,30 @@
+FROM node:22-alpine
+
+# Install pnpm
+RUN npm install -g pnpm@9
+
+WORKDIR /app
+
+# Copy workspace config
+COPY pnpm-workspace.yaml package.json pnpm-lock.yaml ./
+
+# Copy all package.json files for dependency resolution
+COPY common/package.json common/
+COPY pipeline-worker/package.json pipeline-worker/
+COPY standalone-server/package.json standalone-server/
+
+# Install all dependencies (including dev dependencies for tsx)
+RUN pnpm install --frozen-lockfile
+
+# Copy all source code
+COPY common/ common/
+COPY pipeline-worker/ pipeline-worker/
+COPY standalone-server/ standalone-server/
+COPY tsconfig.base.json ./
+
+# Expose the server port
+EXPOSE 3001
+
+# Run in dev mode with tsx
+WORKDIR /app/standalone-server
+CMD ["pnpm", "dev"]

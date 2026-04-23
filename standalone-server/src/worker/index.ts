@@ -1,3 +1,4 @@
+import Redis from "ioredis";
 import type { Logger } from "pino";
 import type { Config } from "../config.js";
 import type { Services } from "../services/index.js";
@@ -10,6 +11,7 @@ export class Worker {
   private running = false;
   private activeJobs = 0;
   private maxConcurrency: number;
+  private blockingClients: Redis[] = [];
 
   constructor(
     private queue: JobQueue,
@@ -46,11 +48,28 @@ export class Worker {
 
   private async workerLoop(workerId: number): Promise<void> {
     const workerLogger = this.logger.child({ workerId });
+
+    // Create a dedicated Redis client for this worker's BLPOP operations
+    // This prevents multiple workers from blocking each other
+    const blockingClient = new Redis({
+      host: this.config.redis.host,
+      port: this.config.redis.port,
+      db: this.config.redis.db,
+    });
+    this.blockingClients.push(blockingClient);
+
+    // Create a worker-specific queue instance with its own blocking client
+    const workerQueue = new JobQueue(
+      blockingClient,
+      this.logger.child({ module: `queue-worker-${workerId}` })
+    );
+    workerQueue.setBlockingClient(blockingClient);
+
     workerLogger.info("Worker loop started");
 
     while (this.running) {
       try {
-        const jobId = await this.queue.dequeue(5);
+        const jobId = await workerQueue.dequeue(5);
 
         if (!jobId) {
           continue;
@@ -98,6 +117,12 @@ export class Worker {
       );
       await new Promise((resolve) => setTimeout(resolve, 1000));
     }
+
+    // Close all blocking Redis clients
+    for (const client of this.blockingClients) {
+      await client.quit();
+    }
+    this.blockingClients = [];
 
     this.logger.info("Worker stopped");
   }

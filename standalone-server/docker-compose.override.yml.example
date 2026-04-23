@@ -1,0 +1,19 @@
+# Example docker-compose override file
+# Copy this to docker-compose.override.yml and fill in your values
+# docker-compose.override.yml is automatically loaded and not committed to git
+
+version: '3.8'
+
+services:
+  standalone-server:
+    environment:
+      # LLM API Keys
+      OPENAI_API_KEY: sk-your-openai-key-here
+      ANTHROPIC_API_KEY: sk-ant-your-anthropic-key-here
+
+      # Authentication
+      API_KEYS: your-secret-api-key,another-api-key
+
+      # Optional: Override other settings
+      # LOG_LEVEL: debug
+      # JOB_CONCURRENCY: 4
