@@ -4,110 +4,112 @@ import type { Config } from "../config.js";
 import type { WebhookPayload, WebhookDeliveryResult } from "../types/webhook.js";
 
 export class WebhookService {
-  private retryAttempts: number;
-  private retryDelayMs: number;
-  private timeoutMs: number;
+	private retryAttempts: number;
+	private retryDelayMs: number;
+	private timeoutMs: number;
 
-  constructor(
-    private logger: Logger,
-    config: Config,
-  ) {
-    this.retryAttempts = config.webhook.retryAttempts;
-    this.retryDelayMs = config.webhook.retryDelayMs;
-    this.timeoutMs = config.webhook.timeoutMs;
-  }
+	constructor(
+		private logger: Logger,
+		config: Config,
+	) {
+		this.retryAttempts = config.webhook.retryAttempts;
+		this.retryDelayMs = config.webhook.retryDelayMs;
+		this.timeoutMs = config.webhook.timeoutMs;
+	}
 
-  private generateSignature(timestamp: string, body: string, secret: string): string {
-    const payload = `${timestamp}.${body}`;
-    const hmac = crypto.createHmac("sha256", secret);
-    hmac.update(payload);
-    return `sha256=${hmac.digest("hex")}`;
-  }
+	private generateSignature(timestamp: string, body: string, secret: string): string {
+		const payload = `${timestamp}.${body}`;
+		const hmac = crypto.createHmac("sha256", secret);
+		hmac.update(payload);
+		return `sha256=${hmac.digest("hex")}`;
+	}
 
-  async deliver(
-    url: string,
-    payload: WebhookPayload,
-    secret?: string
-  ): Promise<WebhookDeliveryResult> {
-    const body = JSON.stringify(payload);
-    const timestamp = Math.floor(Date.now() / 1000).toString();
+	async deliver(
+		url: string,
+		payload: WebhookPayload,
+		secret?: string
+	): Promise<WebhookDeliveryResult> {
+		const body = JSON.stringify(payload);
+		const timestamp = Math.floor(Date.now() / 1000).toString();
 
-    const headers: Record<string, string> = {
-      "Content-Type": "application/json",
-      "X-Webhook-Timestamp": timestamp,
-      "X-Job-Id": payload.jobId,
-      "User-Agent": "TTTC-Standalone/1.0",
-    };
+		this.logger.info({ url, jobId: payload.jobId, payload, msg: "Sending payload" });
 
-    if (secret) {
-      headers["X-Webhook-Signature"] = this.generateSignature(timestamp, body, secret);
-    }
+		const headers: Record<string, string> = {
+			"Content-Type": "application/json",
+			"X-Webhook-Timestamp": timestamp,
+			"X-Job-Id": payload.jobId,
+			"User-Agent": "TTTC-Standalone/1.0",
+		};
 
-    let lastError: string | undefined;
-    let attempt = 0;
+		if (secret) {
+			headers["X-Webhook-Signature"] = this.generateSignature(timestamp, body, secret);
+		}
 
-    while (attempt < this.retryAttempts) {
-      attempt++;
+		let lastError: string | undefined;
+		let attempt = 0;
 
-      try {
-        this.logger.info(
-          { url, jobId: payload.jobId, attempt, maxAttempts: this.retryAttempts },
-          "Attempting webhook delivery"
-        );
+		while (attempt < this.retryAttempts) {
+			attempt++;
 
-        const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), this.timeoutMs);
+			try {
+				this.logger.info(
+					{ url, jobId: payload.jobId, attempt, maxAttempts: this.retryAttempts },
+					"Attempting webhook delivery"
+				);
 
-        const response = await fetch(url, {
-          method: "POST",
-          headers,
-          body,
-          signal: controller.signal,
-        });
+				const controller = new AbortController();
+				const timeoutId = setTimeout(() => controller.abort(), this.timeoutMs);
 
-        clearTimeout(timeoutId);
+				const response = await fetch(url, {
+					method: "POST",
+					headers,
+					body,
+					signal: controller.signal,
+				});
 
-        if (response.ok) {
-          this.logger.info(
-            { url, jobId: payload.jobId, attempt, status: response.status },
-            "Webhook delivered successfully"
-          );
-          return { success: true, attempts: attempt };
-        }
+				clearTimeout(timeoutId);
 
-        lastError = `HTTP ${response.status}: ${response.statusText}`;
-        this.logger.warn(
-          { url, jobId: payload.jobId, attempt, status: response.status, error: lastError },
-          "Webhook delivery failed"
-        );
-      } catch (error) {
-        if (error instanceof Error) {
-          lastError = error.message;
-        } else {
-          lastError = String(error);
-        }
+				if (response.ok) {
+					this.logger.info(
+						{ url, jobId: payload.jobId, attempt, status: response.status },
+						"Webhook delivered successfully"
+					);
+					return { success: true, attempts: attempt };
+				}
 
-        this.logger.warn(
-          { url, jobId: payload.jobId, attempt, error: lastError },
-          "Webhook delivery error"
-        );
-      }
+				lastError = `HTTP ${response.status}: ${response.statusText}`;
+				this.logger.warn(
+					{ url, jobId: payload.jobId, attempt, status: response.status, error: lastError },
+					"Webhook delivery failed"
+				);
+			} catch (error) {
+				if (error instanceof Error) {
+					lastError = error.message;
+				} else {
+					lastError = String(error);
+				}
 
-      if (attempt < this.retryAttempts) {
-        const delay = this.retryDelayMs * Math.pow(2, attempt - 1);
-        this.logger.info(
-          { url, jobId: payload.jobId, delayMs: delay },
-          "Waiting before retry"
-        );
-        await new Promise((resolve) => setTimeout(resolve, delay));
-      }
-    }
+				this.logger.warn(
+					{ url, jobId: payload.jobId, attempt, error: lastError },
+					"Webhook delivery error"
+				);
+			}
 
-    this.logger.error(
-      { url, jobId: payload.jobId, attempts: attempt, lastError },
-      "Webhook delivery failed after all retries"
-    );
+			if (attempt < this.retryAttempts) {
+				const delay = this.retryDelayMs * Math.pow(2, attempt - 1);
+				this.logger.info(
+					{ url, jobId: payload.jobId, delayMs: delay },
+					"Waiting before retry"
+				);
+				await new Promise((resolve) => setTimeout(resolve, delay));
+			}
+		}
 
-    return { success: false, attempts: attempt, lastError };
-  }
+		this.logger.error(
+			{ url, jobId: payload.jobId, attempts: attempt, lastError },
+			"Webhook delivery failed after all retries"
+		);
+
+		return { success: false, attempts: attempt, lastError };
+	}
 }
